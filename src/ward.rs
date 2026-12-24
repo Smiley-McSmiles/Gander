@@ -461,6 +461,11 @@ impl WardManager {
 
     pub fn ensure_configured(&self) -> Result<(), WardError> {
         let cfg = self.cfg_snapshot();
+        if cfg.sender_jid.trim().is_empty() {
+            return Err(WardError::Config(
+                "No Ward sender account configured. Set [ward] sender_jid in config.toml or in the Web UI under Preferences → Ward.".to_string(),
+            ));
+        }
         let prof_dir = default_profile_dir(&cfg.ward_profile);
         if profile_has_account(&prof_dir, &cfg.sender_jid) {
             return Ok(());

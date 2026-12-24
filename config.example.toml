@@ -92,10 +92,12 @@ ward_profile = "gander"
 # Optional explicit Unix socket path; empty uses ~/.local/share/ward-profiles/<ward_profile>/state/ward.sock
 ward_socket = ""
 manage_ward_daemon = true
-sender_jid = "camera@example.org"
-# Comma-separated list of recipient JIDs / Matrix IDs
-recipient_jid = "owner@example.org"
-secret_file = "gemini.secret"
+# Sender account JID or Matrix ID (e.g. "camera@example.org")
+sender_jid = ""
+# Comma-separated list of recipient JIDs / Matrix IDs (e.g. "you@example.org")
+recipient_jid = ""
+# Plaintext password file for sender_jid (chmod 600); can also be set in the Web UI
+secret_file = "ward.secret"
 ward_startup_timeout = 45.0
 ward_upload_timeout = 300.0
 send_retries = 3

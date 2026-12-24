@@ -1,4 +1,4 @@
-gemini.secret
+ward.secret
 *.secret
 config.toml
 recordings/

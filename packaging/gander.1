@@ -607,9 +607,11 @@ by the runit service script.
 Primary TOML configuration file (mode
 .BR 0600 ).
 .TP
-.I gemini.secret
+.I ward.secret
 Plaintext password file for the Ward sender account (mode
-.BR 0600 ).
+.BR 0600 ),
+configurable via
+.IR ward.secret_file .
 .TP
 .I data/gander.db
 SQLite database storing media metadata, activity events, and registered satellite nodes.
@@ -687,7 +689,7 @@ to
 # Run in foreground without Ward delivery for testing:
 gander run \-\-dry\-run \-v
 
-# Bootstrap Ward XMPP profile from gemini.secret and check status:
+# Bootstrap Ward profile from ward.secret and check status:
 gander setup
 gander status
 

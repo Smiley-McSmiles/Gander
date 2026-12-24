@@ -39,7 +39,7 @@ Copy the Pi template to your service working directory:
 mkdir -p ~/.local/share/gander
 cp /usr/share/gander/config.rpi.toml ~/.local/share/gander/config.toml
 ```
-- **Standalone Host**: set `mode = "host"`, place your XMPP password in `~/.local/share/gander/gemini.secret`, and run `gander setup`.
+- **Standalone Host**: set `mode = "host"`, configure `[ward]` `sender_jid` and `recipient_jid` in `config.toml`, place your account password in `~/.local/share/gander/ward.secret` (`chmod 600`), and run `gander setup` (or set them in the Web UI under **Preferences → Ward**).
 - **Dumb Satellite (e.g. Pi Zero 2 W)**: set `mode = "dumb"`, `host_url = "http://<HOST_IP>:8420"`, `cluster_token = "<TOKEN>"`, and `ward.enabled = false`. All settings, masks, AWB, rotation, and audio can then be managed from the Host Web UI.
 
 ## 4. Enable at Boot

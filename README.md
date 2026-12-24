@@ -186,18 +186,19 @@ cp /usr/share/gander/config.example.toml ~/.local/share/gander/config.toml
 ```
 
 ### Step 2: Configure Ward XMPP / Matrix Delivery (Host Node)
-1. Save your sender account password in `gemini.secret` inside your working directory (or configure `ward.secret_file` in `config.toml`):
+1. Set your sender and recipient accounts (`sender_jid` and `recipient_jid`) under `[ward]` in `config.toml` (for example `camera@example.org` → `you@example.org`).
+2. Save your sender account password in `ward.secret` inside your working directory (or any file configured via `ward.secret_file`), with mode `0600`:
    ```sh
-   printf '%s\n' 'YOUR_XMPP_PASSWORD' > ~/.local/share/gander/gemini.secret
-   chmod 600 ~/.local/share/gander/gemini.secret
+   printf '%s\n' 'YOUR_ACCOUNT_PASSWORD' > ~/.local/share/gander/ward.secret
+   chmod 600 ~/.local/share/gander/ward.secret
    ```
-2. Bootstrap Ward and verify the connection:
+   *(Alternatively, start Gander and configure **Sender JID**, **Recipients**, and **Account Password** directly in the Web UI under **Preferences → Ward**, which writes the `0600` secret file automatically.)*
+3. Bootstrap Ward and verify the connection:
    ```sh
    cd ~/.local/share/gander
    gander setup
    gander status
    ```
-   You can also update `sender_jid`, `recipient_jid`, and the Ward password later in the Web UI under **Preferences → Ward**.
 
 ### Step 3: Enable & Start the Background Service
 Ensure your user belongs to the `video` and `audio` groups (`sudo usermod -aG video,audio "$USER"`).
@@ -319,4 +320,4 @@ See `man gander` (or `man -l packaging/gander.1`) for full documentation of all 
 - **Permission denied on `/dev/video0` or audio device**: Add your user to `video` and `audio` (`sudo usermod -aG video,audio "$USER"`) and re-login / restart the service.
 - **Webcam LED stays on**: Switch `[recording] capture_mode = "poll"` (continuous mode keeps the camera open for the sliding-window ring buffer).
 - **Raspberry Pi CSI camera not detected**: Run `rpicam-still --list-cameras` and ensure `rpicam-apps` is installed and the ribbon cable is seated.
-- **Secrets & config safety**: Keep `gemini.secret` and `config.toml` at mode `0600`. `./package.sh` uses an explicit allowlist and never packages `gemini.secret`, `*.secret`, `config.toml`, `recordings/`, `stills/`, or `data/`.
+- **Secrets & config safety**: Keep `ward.secret` (or `*.secret`) and `config.toml` at mode `0600`. `./package.sh` uses an explicit allowlist and never packages `*.secret`, `config.toml`, `recordings/`, `stills/`, or `data/`.

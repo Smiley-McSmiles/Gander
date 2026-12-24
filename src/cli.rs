@@ -91,7 +91,7 @@ pub enum Command {
         no_webui: bool,
     },
 
-    #[command(about = "Bootstrap Ward profile from gemini.secret and verify XMPP connection")]
+    #[command(about = "Bootstrap Ward profile from the configured secret file (ward.secret) and verify XMPP/Matrix connection")]
     Setup {
         #[command(flatten)]
         common: CommonArgs,

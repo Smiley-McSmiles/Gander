@@ -45,7 +45,7 @@ warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
 have() { command -v "$1" >/dev/null 2>&1; }
 skip() { warn "$*"; exit 3; }
 
-# Strict allowlist: NEVER package gemini.secret, *.secret, config.toml, recordings/, stills/, data/, or target/.
+# Strict allowlist: NEVER package *.secret, config.toml, recordings/, stills/, data/, or target/.
 SRC_ITEMS=(packaging install.sh config.example.toml README.md LICENSE)
 
 host_triple() {

@@ -2022,6 +2022,7 @@ function openPreferences(initialTab = "general") {
               } },
             ] });
           } })),
+          pr("Secret File", "Path to plaintext password file (mode 0600, default ward.secret)", h("input", { class: "entry mono", value: draft.ward.secret_file || "ward.secret", placeholder: "ward.secret", oninput: e => draft.ward.secret_file = e.target.value })),
           pr("Recipients", "Comma-separated XMPP JIDs or Matrix IDs", h("input", { class: "entry mono", value: draft.ward.recipient_jid || "", placeholder: "alerts@example.org", oninput: e => draft.ward.recipient_jid = e.target.value })),
           pr("Ward Profile", "Isolated Ward profile name", h("input", { class: "entry mono", value: draft.ward.ward_profile || "gander", oninput: e => draft.ward.ward_profile = e.target.value })),
           pr("Manage Ward Daemon", "Start and supervise Ward automatically", makeSwitch(draft.ward.manage_ward_daemon !== false, v => draft.ward.manage_ward_daemon = v)),
