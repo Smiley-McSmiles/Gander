@@ -24,7 +24,7 @@ tar -xzf gander-*-rpi-arm64.tar.gz   # or gander-*-rpi-armhf.tar.gz for 32-bit
 cd gander-*
 sudo ./install.sh --rpi --install-deps
 ```
-`install.sh` installs the native Rust `gander` binary (zero Python dependencies; only `ffmpeg` is required), automatically detects **systemd** or **runit**, and installs the matching service files.
+`install.sh` installs the native Rust `gander` binary (only `ffmpeg` is required), automatically detects **systemd** or **runit**, and installs the matching service files.
 
 ## 2. Verify CSI Camera & Permissions
 Ensure your user is in `video` and `audio`:

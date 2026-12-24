@@ -9,11 +9,11 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 #[test]
-fn config_toml_roundtrip_and_python_pbkdf2_hash() {
+fn config_toml_roundtrip_and_pbkdf2_hash() {
     let dir = TempDir::new().expect("tempdir");
     let cfg_path = dir.path().join("config.toml");
 
-    // Genuine Python hashlib.pbkdf2_hmac('sha256', b'gander-py-pw', bytes.fromhex('00112233445566778899aabbccddeeff'), 200000)
+    // Standard PBKDF2-HMAC-SHA256 test vector (salt=00112233445566778899aabbccddeeff, iter=200000)
     let py_hash = "pbkdf2_sha256$200000$00112233445566778899aabbccddeeff$f988ccf7c9ba220140db2dfe5be7689f8e84a331bd90cb3da9b741f24a7709fd";
     assert!(verify_password(py_hash, "gander-py-pw"));
     assert!(!verify_password(py_hash, "wrong-pw"));

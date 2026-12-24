@@ -15,7 +15,7 @@
 
 <p align="center">
   An autonomous, privacy-first trail-cam and multi-node security camera system for Linux and Raspberry Pi.<br>
-  Single native <b>Rust</b> binary with zero Python dependencies, local-only SQLite storage,<br>
+  Single native <b>Rust</b> binary with local-only SQLite storage,<br>
   an embedded <b>Libadwaita GTK4-style Web UI</b>, and encrypted XMPP/Matrix delivery via <b>Ward</b>.
 </p>
 
@@ -76,7 +76,7 @@ Project GitHub: [https://github.com/Smiley-McSmiles/Gander](https://github.com/S
 
 ## Dependencies
 
-Gander ships as a single native Rust binary (`x86_64`, `aarch64`, `armv7`) with **zero Python dependencies**.
+Gander ships as a single native Rust binary (`x86_64`, `aarch64`, `armv7`) with minimal runtime dependencies.
 
 ### Required
 | Dependency | Minimum / Notes |
