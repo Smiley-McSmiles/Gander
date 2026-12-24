@@ -1,0 +1,23 @@
+#!/bin/sh
+# runit service for gander.
+# Enable on Void / runit systems:
+#   ln -s /etc/sv/gander /var/service/
+# Or per-user by copying to /etc/sv/gander-USER (or setting GANDER_USER in ./conf).
+exec 2>&1
+[ -r ./conf ] && . ./conf
+export GANDER_CONFIG
+GANDER_USER=${GANDER_USER:-$(basename "$(pwd)" | sed -n 's/^gander-//p')}
+if [ -n "$GANDER_USER" ] && [ "$GANDER_USER" != "root" ]; then
+    HOME=$(getent passwd "$GANDER_USER" | cut -d: -f6)
+    [ -n "$HOME" ] || { echo "gander: no such user: $GANDER_USER" >&2; exec sleep 60; }
+    export HOME
+    WORKDIR=${GANDER_DIR:-$HOME/.local/share/gander}
+    mkdir -p "$WORKDIR"
+    chown "$GANDER_USER" "$WORKDIR" 2>/dev/null || true
+    cd "$WORKDIR" || exit 1
+    exec chpst -u "$GANDER_USER:video:audio" @BINDIR@/gander run ${GANDER_ARGS:-}
+fi
+WORKDIR=${GANDER_DIR:-/var/lib/gander}
+mkdir -p "$WORKDIR"
+cd "$WORKDIR" || exit 1
+exec @BINDIR@/gander run ${GANDER_ARGS:-}

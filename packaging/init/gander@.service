@@ -1,0 +1,20 @@
+# systemd system unit: run gander as a given user at boot (servers, Raspberry Pi)
+#   sudo systemctl enable --now gander@alice
+[Unit]
+Description=Gander service for %i
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=%i
+SupplementaryGroups=video audio
+ExecStartPre=/bin/sh -c 'mkdir -p "$HOME/.local/share/gander"'
+WorkingDirectory=%h/.local/share/gander
+ExecStart=@BINDIR@/gander run
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,130 @@
+# Raspberry Pi / ARM configuration template for Gander v0.2.0.
+# Copy to config.toml in your service working directory (e.g. ~/.local/share/gander/config.toml
+# or /var/lib/gander/config.toml), or edit directly via the Web UI.
+
+[node]
+# Use "host" for a standalone Pi camera with Web UI + Ward XMPP alerts,
+# or "dumb" to stream & upload to a central Host camera on your LAN.
+mode = "host"                  # "host" or "dumb"
+camera_id = ""                 # Auto-defaults to hostname slug if empty
+camera_name = ""               # Auto-defaults to hostname if empty
+armed = true
+host_url = ""                  # In "dumb" mode: e.g. "http://192.168.1.50:8420"
+cluster_token = ""             # Copy from Host Web UI -> Preferences -> General
+sync_interval = 15.0
+
+[camera]
+enabled = true
+# "auto" prefers Raspberry Pi CSI (`rpicam-still`/`rpicam-vid`) when present, else USB V4L2.
+backend = "auto"               # "auto", "rpicam", or "v4l2"
+device = "/dev/video0"
+input_format = "mjpeg"
+width = 1280
+height = 720
+framerate = 24
+warmup_frames = 10
+
+# Raspberry Pi CSI Camera Module options (Camera Module 2 / 3 / HQ / GS)
+rpicam_camera_index = 0
+rpicam_autofocus_mode = "continuous"
+rpicam_hdr = false
+rpicam_rotation = 0            # 0 or 180
+rpicam_hflip = false
+rpicam_vflip = false
+rpicam_awb = "auto"            # auto, incandescent, tungsten, fluorescent, indoor, daylight, cloudy
+brightness = 0.0
+contrast = 1.0
+saturation = 1.0
+sharpness = 1.0
+ev = 0.0
+denoise = "auto"
+
+# Per-camera audio capture & live listening (USB mic / I2S mic / ALSA / PulseAudio)
+audio_enabled = true
+audio_backend = "auto"         # "auto", "pulse", or "alsa"
+audio_device = "auto"          # "auto" or "pulse:<name>" / "alsa:plughw:<c>,<d>"
+audio_bitrate = "96k"
+audio_sample_rate = 44100
+audio_gain = 1.0
+
+[motion]
+poll_interval = 15.0
+analysis_width = 320
+analysis_height = 180
+blur_radius = 2.0
+pixel_threshold = 12.0
+motion_area_threshold = 0.010
+brightness_jump_threshold = 45.0
+
+[recording]
+capture_mode = "continuous"    # "continuous" (sliding-window ring buffer) or "poll"
+pre_buffer_seconds = 30.0
+segment_seconds = 5.0
+sliding_window_chunk_seconds = 60.0
+continuous_check_fps = 1.0
+record_check_fps = 1.0
+record_pixel_threshold = 10.0
+record_motion_area_threshold = 0.008
+min_record_seconds = 5.0
+no_motion_timeout = 15.0
+max_record_seconds = 120.0
+video_crf = 26
+video_preset = "veryfast"
+video_maxrate = "1500k"
+
+[storage]
+recordings_dir = "recordings"
+stills_dir = "stills"
+data_dir = "data"
+save_still_on_motion = true
+max_local_recordings = 50
+max_storage_mb = 2048
+retention_days = 14
+delete_after_send = false
+
+[ward]
+# Set ward_enabled = false if running in "dumb" satellite mode (Host handles Ward delivery)
+enabled = true
+ward_bin = ""
+ward_profile = "gander"
+ward_socket = ""
+manage_ward_daemon = true
+sender_jid = "camera@example.org"
+recipient_jid = "owner@example.org"
+secret_file = "gemini.secret"
+ward_startup_timeout = 45.0
+ward_upload_timeout = 300.0
+send_retries = 3
+send_video_on_motion = true
+notify_on_motion_start = false
+motion_notify_template = "[{camera}] Movement detected at {timestamp} — recording started"
+send_snapshot_on_trigger = false
+send_qr_alerts = true
+caption_template = "[{camera}] Motion detected at {timestamp} ({duration:.1f}s)"
+
+[qr]
+enabled = false
+scan_interval = 2.0
+
+[schedule]
+enabled = false
+grid = [
+  "111111111111111111111111",
+  "111111111111111111111111",
+  "111111111111111111111111",
+  "111111111111111111111111",
+  "111111111111111111111111",
+  "111111111111111111111111",
+  "111111111111111111111111",
+]
+
+[webui]
+enabled = true
+host = "0.0.0.0"
+port = 8420
+local_no_auth = true
+password_hash = ""
+https = false
+cert_file = ""
+key_file = ""
+tile_cameras = []

@@ -1,0 +1,19 @@
+# systemd user unit: run gander in the background for your account
+#   systemctl --user enable --now gander
+# Without a desktop session, also run once:  sudo loginctl enable-linger $USER
+[Unit]
+Description=Gander (Trail-Cam & Web UI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'mkdir -p "$HOME/.local/share/gander"'
+WorkingDirectory=%h/.local/share/gander
+ExecStart=@BINDIR@/gander run
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

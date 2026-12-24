@@ -1,0 +1,3 @@
+#!/bin/sh
+mkdir -p /var/log/gander 2>/dev/null || true
+exec svlogd -tt /var/log/gander 2>/dev/null || exec logger -t gander

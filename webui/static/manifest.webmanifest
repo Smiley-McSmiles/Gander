@@ -1,0 +1,16 @@
+{
+  "name": "Gander",
+  "short_name": "Gander",
+  "description": "Autonomous trail-cam & multi-node security camera system with Ward XMPP/Matrix delivery",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#242424",
+  "theme_color": "#3584e4",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

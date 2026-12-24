@@ -1,0 +1,14 @@
+[Unit]
+Description=Gander (Trail-Cam Security Camera & Ward Sender)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@PROJECT_DIR@
+ExecStart=@PROJECT_DIR@/target/release/gander run --config @PROJECT_DIR@/config.toml
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,717 @@
+.TH GANDER 1 "December 2026" "gander 0.2.0" "User Commands"
+.SH NAME
+gander \- autonomous trail-cam and multi-node security camera system
+.SH SYNOPSIS
+.B gander
+[\fBrun\fR] [\fB\-\-config\fR \fIPATH\fR] [\fB\-\-dry\-run\fR] [\fB\-\-mode\fR \fBhost\fR|\fBdumb\fR]
+[\fB\-\-backend\fR \fBauto\fR|\fBv4l2\fR|\fBrpicam\fR] [\fB\-\-capture\-mode\fR \fBpoll\fR|\fBcontinuous\fR]
+[\fB\-\-poll\-interval\fR \fISEC\fR] [\fB\-\-no\-motion\-timeout\fR \fISEC\fR]
+[\fB\-\-max\-record\-seconds\fR \fISEC\fR] [\fB\-\-motion\-threshold\fR \fIFLOAT\fR]
+[\fB\-\-device\fR \fIPATH\fR] [\fB\-\-webui\-port\fR \fIPORT\fR] [\fB\-\-no\-webui\fR]
+[\fB\-\-ward\-profile\fR \fINAME\fR] [\fB\-\-ward\-socket\fR \fIPATH\fR] [\fB\-\-no\-manage\-ward\fR]
+[\fB\-v\fR|\fB\-\-verbose\fR]
+.br
+.B gander setup
+[\fB\-\-config\fR \fIPATH\fR] [\fB\-\-ward\-profile\fR \fINAME\fR] [\fB\-\-ward\-socket\fR \fIPATH\fR] [\fB\-v\fR]
+.br
+.B gander status
+[\fB\-\-config\fR \fIPATH\fR] [\fB\-\-ward\-profile\fR \fINAME\fR] [\fB\-\-ward\-socket\fR \fIPATH\fR] [\fB\-v\fR]
+.br
+.B gander webui\-password
+[\fB\-\-clear\fR] [\fB\-\-config\fR \fIPATH\fR]
+.br
+.B gander test\-camera
+[\fB\-\-backend\fR \fBauto\fR|\fBv4l2\fR|\fBrpicam\fR] [\fB\-\-device\fR \fIPATH\fR] [\fB\-\-duration\fR \fISEC\fR]
+[\fB\-\-output\fR \fIPATH\fR] [\fB\-\-continuous\fR] [\fB\-\-config\fR \fIPATH\fR]
+.br
+.B gander test\-qr
+\fIIMAGE\fR [\fB\-\-execute\fR] [\fB\-\-config\fR \fIPATH\fR]
+.br
+.B gander test\-send
+\fIFILE\fR [\fB\-\-caption\fR \fITEXT\fR] [\fB\-\-config\fR \fIPATH\fR]
+.SH DESCRIPTION
+.B gander
+is an autonomous, privacy-first trail-cam and multi-node security camera system for Linux and Raspberry Pi.
+It keeps all recordings, stills, event logs, and camera telemetry on local storage under your control, while
+optionally delivering end-to-end encrypted alerts, stills, and video clips over XMPP or Matrix via
+.BR ward .
+.PP
+Built as a single native Rust binary (x86_64 and ARM) using
+.BR ffmpeg (1),
+Gander requires zero Python or third-party runtime dependencies and supports both USB UVC webcams
+.RB ( v4l2 )
+and Raspberry Pi CSI camera modules
+.RB ( rpicam / libcamera ).
+Motion detection operates on exposure-normalized grayscale frames with Gaussian blur, a configurable per-pixel
+difference threshold, changed-area ratio, brightness-jump detection (to catch sudden headlights or flashlights),
+and interactive rectangular exclusion masks
+.RB ( [[motion.masks]] )
+so swaying trees, roads, or timestamp overlays can be ignored.
+.PP
+Recorded clips, stills, activity events, and cluster satellite state are persisted in a WAL-mode SQLite database
+.RI ( data/gander.db )
+and exposed through a zero-dependency Libadwaita GTK4-style Web UI.
+Multiple nodes can be linked in a Host/Satellite cluster where a central Host manages storage, the Web UI,
+remote configuration, and Ward delivery while lightweight Raspberry Pi or Linux satellites stream previews and
+upload recordings.
+.SH CAPTURE MODES
+Gander supports two distinct capture architectures configured via
+.BR [recording]\ capture_mode :
+.TP
+.B poll
+Interval snapshot mode.
+Every
+.I poll_interval
+seconds, Gander opens the camera, discards
+.I warmup_frames
+frames so auto-exposure settles, captures a single JPEG frame, and immediately closes the device.
+Because the camera is released between polls, USB webcam indicator LEDs remain off when idle.
+When motion exceeds
+.I motion_area_threshold
+(or
+.IR brightness_jump_threshold )
+and the camera is armed, Gander starts recording an H.264 MP4 clip (with AAC audio if enabled) and continues
+until stillness persists for
+.I no_motion_timeout
+seconds or
+.I max_record_seconds
+is reached.
+.TP
+.B continuous
+Sliding-window MPEG-TS ring buffer mode.
+Gander keeps a continuous capture pipeline running and splits the stream into micro-segments of
+.I segment_seconds
+(default 5s) stored under
+.IR data/ring/ .
+Old segments are rotated out so at least
+.I pre_buffer_seconds
+(default 30s) of pre-event video is always retained.
+When motion triggers, Gander extracts the pre-roll segments and continues recording until stillness, then
+losslessly concatenates the segments with
+.B ffmpeg \-c copy
+into a faststart MP4 with zero re-encoding overhead.
+Continuous mode also powers low-latency live preview JPEGs, sliding-window chunk rotation
+.RI ( sliding_window_chunk_seconds ),
+and one-click
+.B Save Last 30s
+extraction from the Web UI or QR triggers.
+.SH CAMERA BACKENDS
+Configured via
+.BR [camera]\ backend :
+.TP
+.B auto
+Prefers
+.B rpicam
+on Raspberry Pi hardware when
+.BR rpicam\-still (1)
+and
+.BR rpicam\-vid (1)
+(or
+.BR libcamera\-still / libcamera\-vid )
+are available and a CSI camera is detected; otherwise falls back to
+.BR v4l2 .
+.TP
+.B v4l2
+Uses
+.BR ffmpeg (1)
+with Video4Linux2 input
+.RI ( device ,
+default
+.IR /dev/video0 )
+and pixel/container format
+.I input_format
+.RB ( mjpeg
+or
+.BR yuyv422 ).
+Software filters apply
+.IR brightness ,
+.IR contrast ,
+.IR saturation ,
+.IR sharpness ,
+.IR rpicam_rotation
+(90/180/270),
+.IR rpicam_hflip ,
+and
+.IR rpicam_vflip .
+.TP
+.B rpicam
+Uses
+.BR rpicam\-still (1)
+and
+.BR rpicam\-vid (1)
+(with automatic fallback to legacy
+.BR libcamera\-still
+and
+.BR libcamera\-vid
+binaries).
+Supports CSI camera index selection
+.RI ( rpicam_camera_index ),
+autofocus mode
+.RI ( rpicam_autofocus_mode :
+.BR auto ,
+.BR manual ,
+.BR continuous ),
+HDR
+.RI ( rpicam_hdr ),
+auto white balance presets
+.RI ( rpicam_awb :
+.BR auto ,
+.BR incandescent ,
+.BR tungsten ,
+.BR fluorescent ,
+.BR indoor ,
+.BR daylight ,
+.BR cloudy ),
+exposure compensation
+.RI ( ev ),
+denoise mode
+.RI ( denoise :
+.BR auto ,
+.BR off ,
+.BR cdn_fast ,
+.BR cdn_hq ),
+rotation, and horizontal/vertical flips.
+.SH AUDIO
+When
+.B [camera]\ audio_enabled = true
+(default), Gander auto-detects available capture sources via PulseAudio/PipeWire
+.RB ( pactl )
+and ALSA
+.RB ( arecord ),
+or uses an explicit source specified in
+.I audio_device
+(for example
+.BI pulse: source_name
+or
+.BI alsa:plughw: 1,0 ).
+.PP
+Recorded MP4 clips include synchronized AAC audio encoded at
+.I audio_bitrate
+and
+.IR audio_sample_rate
+with optional software gain
+.RI ( audio_gain ).
+In the Web UI, each camera card and fullscreen view provides a live MP3 audio stream
+.RI ( /api/cameras/<id>/audio )
+with a mute toggle and per-camera volume slider persisted in browser storage.
+.SH CLUSTERING (HOST & DUMB SATELLITES)
+Gander supports two node roles via
+.BR [node]\ mode :
+.TP
+.B host
+The central coordinator.
+Runs the embedded Web UI, stores local and satellite media in
+.IR recordings/ ,
+.IR stills/ ,
+and
+.IR data/gander.db ,
+manages the
+.B ward
+daemon for XMPP/Matrix delivery, and pushes configuration overrides and queued commands to satellites.
+On first run in
+.B host
+mode, if
+.I cluster_token
+is empty, Gander generates a random URL-safe bearer token and saves it to
+.IR config.toml .
+.TP
+.B dumb
+A lightweight satellite node (for example a Raspberry Pi Zero 2 W on a porch or shed).
+Set
+.I host_url
+to the Host's Web UI URL, copy
+.I cluster_token
+from the Host, and optionally set
+.BR [ward]\ enabled = false .
+The satellite registers via
+.BR "POST /api/nodes/register" ,
+sends periodic heartbeats and live thumbnails to
+.B "POST /api/nodes/heartbeat"
+(automatically fast-tracking frame cadence when a user opens the live view on the Host), forwards immediate
+motion-start notifications to
+.BR "POST /api/nodes/<id>/motion" ,
+pulls versioned remote settings
+.RB ( "GET /api/nodes/<id>/config" )
+for camera controls, audio, masks, arming, and capture mode, executes queued remote actions
+.RB ( arm ,
+.BR disarm ,
+.BR enable ,
+.BR disable ,
+.BR snapshot ,
+.BR record ,
+.BR save_buffer ),
+and uploads completed clips and stills to
+.B "POST /api/nodes/<id>/upload"
+with an offline retry spooler.
+.SH QR CODE TRIGGERS
+When
+.B [qr]\ enabled = true
+and
+.BR zbarimg (1)
+(from
+.IR zbar\-tools / zbar )
+is installed, Gander scans captured frames every
+.I scan_interval
+seconds for QR codes.
+Decoded payloads can be:
+.IP \(bu 2
+JSON objects (e.g.\&
+.BR '{"action":"disarm"}' )
+.IP \(bu 2
+Key=value pairs separated by semicolons, ampersands, or newlines (e.g.\&
+.BR action=disarm;zone=front )
+.IP \(bu 2
+Key:value pairs (e.g.\&
+.BR token:abc123 )
+.IP \(bu 2
+Exact literal strings matched when a rule's
+.I key
+field is blank
+.PP
+Each
+.B [[qr.rules]]
+entry specifies
+.IR action_type :
+.BR arm ,
+.BR disarm ,
+.BR toggle_arm ,
+.BR record_clip ,
+.BR save_buffer ,
+.BR send_snapshot ,
+.BR notify_xmpp ,
+or
+.BR command .
+Custom
+.B command
+rules execute via
+.B /bin/bash \-lc
+with timeout
+.IR timeout_seconds ,
+per-rule
+.IR cooldown_seconds ,
+optional XMPP notification
+.RI ( notify_xmpp ),
+and the environment variables
+.BR GANDER_QR_RAW ,
+.BR GANDER_QR_KEY ,
+.BR GANDER_QR_VALUE ,
+.BR GANDER_CAMERA_ID ,
+.BR GANDER_RULE_NAME ,
+and
+.BR GANDER_TIMESTAMP .
+.SH WARD XMPP/MATRIX DELIVERY
+When
+.B [ward]\ enabled = true
+on a Host node, Gander supervises a headless
+.B ward
+daemon
+.RB ( "ward \-\-profile <ward_profile> \-\-headless" )
+over its newline-delimited JSON-RPC 2.0 Unix socket
+.RI ( ~/.local/share/ward\-profiles/<profile>/state/ward.sock ),
+or attaches to an existing socket when
+.BR manage_ward_daemon = false .
+.PP
+On first run, if the Ward profile does not yet contain
+.IR sender_jid ,
+Gander bootstraps it using the password in
+.I secret_file
+(recommended permissions
+.BR 0600 ).
+.I recipient_jid
+accepts one or more comma-separated XMPP JIDs or Matrix user/room IDs.
+.PP
+Gander can deliver:
+.IP \(bu 2
+Recorded MP4 motion clips
+.RI ( send_video_on_motion = true )
+formatted with
+.I caption_template
+.RB ( {camera} ,
+.BR {timestamp} ,
+.BR {duration} )
+.IP \(bu 2
+Immediate text alerts when movement first starts
+.RI ( notify_on_motion_start = true )
+formatted with
+.I motion_notify_template
+.RB ( {camera} ,
+.BR {timestamp} ,
+.BR {reason} ,
+.BR {changed} ),
+including notifications forwarded from Dumb satellites
+.IP \(bu 2
+Trigger still snapshots
+.RI ( send_snapshot_on_trigger = true )
+and QR rule alerts
+.RI ( send_qr_alerts = true )
+.PP
+Failed uploads are retried up to
+.I send_retries
+times with backoff; local files are never deleted on failure.
+.SH WEB INTERFACE
+Gander serves a responsive, zero-dependency Libadwaita GTK4-style Web UI on
+.B http://0.0.0.0:8420/
+by default (or HTTPS when
+.I webui.https = true
+with
+.I cert_file
+and
+.IR key_file ).
+Loopback connections
+.RB ( 127.0.0.1 ,
+.BR ::1 )
+bypass login when
+.IR local_no_auth = true ;
+remote clients authenticate against a PBKDF2-HMAC-SHA256 password hash set via
+.B gander webui\-password
+or the Web UI.
+.PP
+Key views and tools include:
+.IP \(bu 2
+.B Cameras
+view with expandable camera cards, per-camera Enable/Disable Feed toggle, Arm/Disarm, Snap, Record, Save Buffer,
+live audio mute/volume, and per-camera Settings
+.IP \(bu 2
+.B Tile View
+multi-camera live wall with 1x1, 2x2, 3x3, and Auto grids
+.IP \(bu 2
+.B Fullscreen
+mode with floating HUD controls
+.IP \(bu 2
+.B Recordings
+and
+.B Stills
+galleries with HTTP Range
+.B <video>
+streaming, download, delete, and one-click
+.B Send via Ward
+.IP \(bu 2
+Interactive ROI
+.B Ignore Areas
+canvas mask editor
+.IP \(bu 2
+.B QR Triggers
+live rule editor and rule tester
+.IP \(bu 2
+.B Activity
+audit log, real-time motion graph, and 7x24 weekly arming schedule painter
+.IP \(bu 2
+Searchable 8-tab
+.B Preferences
+dialog (General, Camera, Audio, Motion, Recording, Storage, Ward, Web UI)
+.SH COMMANDS
+If no subcommand is given,
+.B run
+is assumed.
+.TP
+.B run
+Start the trail-cam capture engine, Ward supervisor (if enabled), satellite sync loop (if
+.BR mode = dumb ),
+and Web UI server.
+Flags:
+.BR \-\-dry\-run " (skip Ward and media uploads),"
+.BR \-\-mode\ host|dumb ,
+.BR \-\-backend\ auto|v4l2|rpicam ,
+.BR \-\-capture\-mode\ poll|continuous ,
+.BR \-\-poll\-interval\ SEC ,
+.BR \-\-no\-motion\-timeout\ SEC ,
+.BR \-\-max\-record\-seconds\ SEC ,
+.BR \-\-motion\-threshold\ FLOAT ,
+.BR \-\-device\ PATH ,
+.BR \-\-webui\-port\ PORT ,
+.BR \-\-no\-webui .
+.TP
+.B setup
+Bootstrap the Ward profile from
+.IR secret_file ,
+start
+.B ward \-\-headless
+temporarily, wait for
+.I sender_jid
+to come online, print JSON status, and exit.
+.TP
+.B status
+Query the running Ward daemon over its Unix socket and print JSON account/connection status.
+.TP
+.B webui\-password \fR[\fB\-\-clear\fR]
+Interactively set (or read from stdin when piped) the PBKDF2-HMAC-SHA256 Web UI password hash in
+.IR config.toml ,
+or remove it with
+.BR \-\-clear .
+.TP
+.B test\-camera \fR[\fB\-\-continuous\fR] [\fB\-\-duration\fR \fISEC\fR] [\fB\-\-output\fR \fIPATH\fR]
+In default poll test mode, captures two snapshots 1 second apart, prints motion metrics, and records a test MP4.
+With
+.BR \-\-continuous ,
+runs the MPEG-TS ring buffer and extracts the last
+.I duration
+seconds into an MP4.
+.TP
+.B test\-qr \fIIMAGE\fR \fR[\fB\-\-execute\fR]
+Decode QR codes from
+.I IMAGE
+and evaluate configured
+.B [[qr.rules]]
+matches; pass
+.B \-\-execute
+to run matched rules.
+.TP
+.B test\-send \fIFILE\fR \fR[\fB\-\-caption\fR \fITEXT\fR]
+Send a file to all configured
+.I recipient_jid
+addresses via Ward.
+.TP
+Common options accepted by all subcommands:
+.BR \-\-config\ PATH ,
+.BR \-\-ward\-profile\ NAME ,
+.BR \-\-ward\-socket\ PATH ,
+.BR \-\-no\-manage\-ward ,
+.BR \-v / \-\-verbose .
+.SH CONFIGURATION
+Gander reads TOML configuration from
+.B \-\-config
+if given, else
+.BR $GANDER_CONFIG ,
+else
+.I ./config.toml
+in the working directory (falling back to built-in defaults if absent).
+Relative paths in
+.B [storage]
+and
+.I ward.secret_file
+are resolved relative to the configuration file's parent directory.
+.SS [node]
+.TP
+.B mode
+\fB"host"\fR (default) or \fB"dumb"\fR.
+.TP
+.B camera_id\fR, \fBcamera_name
+Node identifier slug and display label; auto-derived from the hostname when empty.
+.TP
+.B armed
+Boolean (default
+.BR true ).
+Controls whether motion triggers recording.
+.TP
+.B host_url\fR, \fBcluster_token\fR, \fBsync_interval
+Host Web UI URL (required in
+.B dumb
+mode), shared Bearer token, and satellite heartbeat interval in seconds (default
+.BR 15.0 ).
+.SS [camera]
+.TP
+.B enabled
+Boolean (default
+.BR true ).
+Disabling stops capture without removing the camera from the UI.
+.TP
+.B backend\fR, \fBdevice\fR, \fBinput_format\fR, \fBwidth\fR, \fBheight\fR, \fBframerate\fR, \fBwarmup_frames
+Capture backend
+.RB ( auto | v4l2 | rpicam ),
+V4L2 device
+.RI ( /dev/video0 ),
+format
+.RB ( mjpeg | yuyv422 ),
+resolution (default 1280x720), FPS (30), and AE warmup frames (10).
+.TP
+.B rpicam_camera_index\fR, \fBrpicam_autofocus_mode\fR, \fBrpicam_hdr\fR, \fBrpicam_rotation\fR, \fBrpicam_hflip\fR, \fBrpicam_vflip\fR, \fBrpicam_awb
+Raspberry Pi CSI camera controls.
+.TP
+.B brightness\fR, \fBcontrast\fR, \fBsaturation\fR, \fBsharpness\fR, \fBev\fR, \fBdenoise
+Image tuning controls applied to both V4L2 (via FFmpeg filters) and rpicam.
+.TP
+.B audio_enabled\fR, \fBaudio_backend\fR, \fBaudio_device\fR, \fBaudio_bitrate\fR, \fBaudio_sample_rate\fR, \fBaudio_gain
+Per-camera audio capture settings
+.RB ( auto | pulse | alsa ,
+default 96k AAC at 44100 Hz).
+.SS [motion]
+.TP
+.B poll_interval\fR, \fBanalysis_width\fR, \fBanalysis_height\fR, \fBblur_radius\fR, \fBpixel_threshold\fR, \fBmotion_area_threshold\fR, \fBbrightness_jump_threshold
+Motion detection sensitivity and analysis frame parameters.
+.TP
+.B [[motion.masks]]
+Array of exclusion rectangles with normalized coordinates
+.BR x1 ,
+.BR y1 ,
+.BR x2 ,
+.BR y2
+(0.0..1.0) and
+.BR label .
+.SS [recording]
+.TP
+.B capture_mode\fR, \fBpre_buffer_seconds\fR, \fBsegment_seconds\fR, \fBsliding_window_chunk_seconds
+Capture pipeline mode
+.RB ( poll | continuous )
+and ring-buffer timings.
+.TP
+.B continuous_check_fps\fR, \fBrecord_check_fps\fR, \fBrecord_pixel_threshold\fR, \fBrecord_motion_area_threshold
+Frame-diff thresholds while buffering and recording.
+.TP
+.B min_record_seconds\fR, \fBno_motion_timeout\fR, \fBmax_record_seconds\fR, \fBvideo_crf\fR, \fBvideo_preset\fR, \fBvideo_maxrate
+Clip duration bounds and H.264 encoding settings.
+.SS [storage]
+.TP
+.B recordings_dir\fR, \fBstills_dir\fR, \fBdata_dir
+Storage directories (defaults:
+.IR recordings ,
+.IR stills ,
+.IR data ).
+.TP
+.B save_still_on_motion\fR, \fBmax_local_recordings\fR, \fBmax_storage_mb\fR, \fBretention_days\fR, \fBdelete_after_send
+Retention quotas and automatic pruning controls.
+.SS [ward]
+.TP
+.B enabled\fR, \fBward_bin\fR, \fBward_profile\fR, \fBward_socket\fR, \fBmanage_ward_daemon
+Ward daemon supervision settings (default profile
+.BR gander ).
+.TP
+.B sender_jid\fR, \fBrecipient_jid\fR, \fBsecret_file\fR, \fBward_startup_timeout\fR, \fBward_upload_timeout\fR, \fBsend_retries
+Account credentials and delivery timeouts.
+.TP
+.B send_video_on_motion\fR, \fBnotify_on_motion_start\fR, \fBmotion_notify_template\fR, \fBsend_snapshot_on_trigger\fR, \fBsend_qr_alerts\fR, \fBcaption_template
+Notification triggers and message templates.
+.SS [qr]
+.TP
+.B enabled\fR, \fBscan_interval\fR, \fB[[qr.rules]]
+QR scanner toggle, scan interval, and trigger rule definitions.
+.SS [schedule]
+.TP
+.B enabled\fR, \fBgrid
+Weekly 7x24 arming schedule (7 strings of 24 \fB"1"\fR/\fB"0"\fR characters for Monday through Sunday).
+.SS [webui]
+.TP
+.B enabled\fR, \fBhost\fR, \fBport\fR, \fBlocal_no_auth\fR, \fBpassword_hash\fR, \fBhttps\fR, \fBcert_file\fR, \fBkey_file\fR, \fBtile_cameras
+Web UI listener, authentication, TLS, and Tile View camera list.
+.SH ENVIRONMENT
+.TP
+.B GANDER_CONFIG
+Default path to
+.I config.toml
+when
+.B \-\-config
+is not passed on the command line.
+.TP
+.B GANDER_QR_RAW\fR, \fBGANDER_QR_KEY\fR, \fBGANDER_QR_VALUE\fR, \fBGANDER_CAMERA_ID\fR, \fBGANDER_RULE_NAME\fR, \fBGANDER_TIMESTAMP
+Exported to custom shell commands executed by
+.B [[qr.rules]]
+with
+.BR action_type = "command" .
+.TP
+.B GANDER_USER\fR, \fBGANDER_DIR\fR, \fBGANDER_ARGS
+Optional variables read from
+.I /etc/sv/gander/conf
+by the runit service script.
+.SH FILES
+.TP
+.I config.toml
+Primary TOML configuration file (mode
+.BR 0600 ).
+.TP
+.I gemini.secret
+Plaintext password file for the Ward sender account (mode
+.BR 0600 ).
+.TP
+.I data/gander.db
+SQLite database storing media metadata, activity events, and registered satellite nodes.
+(Legacy
+.I data/seccam.db
+files are automatically migrated on startup.)
+.TP
+.I data/nodes/
+Cached latest JPEG snapshots uploaded by satellite nodes.
+.TP
+.I data/ring/
+Rolling MPEG-TS micro-segments and live preview JPEG in
+.B continuous
+mode.
+.TP
+.I recordings/\fR, \fIstills/
+Local MP4 video clips and JPEG stills.
+.TP
+.I ~/.local/share/gander/
+Default working directory for systemd user and per-user system services.
+.TP
+.I /var/lib/gander/
+Default working directory when running as root under runit.
+.TP
+.I /usr/share/gander/
+Example configurations
+.RI ( config.example.toml ,
+.IR config.rpi.toml ),
+Raspberry Pi guide, and reference init scripts.
+.TP
+.I /usr/share/man/man1/gander.1
+This manual page.
+.TP
+.I ~/.local/share/ward\-profiles/<profile>/
+Isolated Ward profile directory, OMEMO keystore, and Unix RPC socket.
+.SH INIT SYSTEMS (SYSTEMD & RUNIT)
+.TP
+.B systemd (user service)
+Enable and start for your user account:
+.br
+.B systemctl \-\-user enable \-\-now gander
+.br
+To keep running after logout on headless hosts:
+.B sudo loginctl enable\-linger "$USER"
+.TP
+.B systemd (system template unit)
+Run as a dedicated user at boot (recommended on Raspberry Pi):
+.br
+.B sudo systemctl enable \-\-now gander@"$USER"
+.TP
+.B runit (Void Linux / runit)
+Enable the system service:
+.br
+.B sudo ln \-s /etc/sv/gander /var/service/
+.br
+Set
+.B GANDER_USER=pi
+in
+.I /etc/sv/gander/conf
+(or copy the service directory to
+.IR /etc/sv/gander\-pi )
+to drop privileges with
+.BR chpst (8)
+into the
+.B video
+and
+.B audio
+groups.
+Logs are written via
+.BR svlogd (8)
+to
+.IR /var/log/gander/ .
+.SH EXAMPLES
+.nf
+# Run in foreground without Ward delivery for testing:
+gander run \-\-dry\-run \-v
+
+# Bootstrap Ward XMPP profile from gemini.secret and check status:
+gander setup
+gander status
+
+# Test camera capture and continuous ring buffer extraction:
+gander test\-camera \-\-duration 3.0
+gander test\-camera \-\-continuous \-\-duration 5.0
+
+# Test QR rule matching against a still image and execute matched action:
+gander test\-qr /path/to/badge.jpg \-\-execute
+
+# Set a Web UI login password before exposing on a LAN:
+gander webui\-password \-\-config ~/.local/share/gander/config.toml
+
+# Start a Raspberry Pi dumb satellite pointing at a Host node:
+gander run \-\-mode dumb \-\-backend auto \-\-config /etc/gander/config.toml
+.fi
+.SH SEE ALSO
+.BR ffmpeg (1),
+.BR rpicam\-still (1),
+.BR rpicam\-vid (1),
+.BR zbarimg (1),
+.BR systemctl (1),
+.BR runsv (8),
+.BR svlogd (8)
+.PP
+.UR https://github.com/Smiley-McSmiles/Gander
+.UE
